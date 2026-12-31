@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
     }
 
     return [
+      { source: "/api/health", destination: `${backendUrl.replace(/\/$/, "")}/health` },
       {
         source: "/api/v1/:path*",
         destination: `${backendUrl.replace(/\/$/, "")}/api/v1/:path*`,

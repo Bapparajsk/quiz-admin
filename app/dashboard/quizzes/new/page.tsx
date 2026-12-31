@@ -1,7 +1,5 @@
-import { NewQuizStep } from "@/components/quizzers/new/newQuizStep";
+import { QuizEditor } from "@/components/quiz/editor";
 
-export default function page() {
-    return (
-        <NewQuizStep />
-    )
+export default function NewQuiz() {
+    return <QuizEditor />;
 }

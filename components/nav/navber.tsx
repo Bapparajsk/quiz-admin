@@ -9,7 +9,7 @@ const navItems: NavItem[] = [
     { label: "Dashboard", icon: "dashboard", href: "/dashboard" },
     { label: "Quizzes", icon: "quiz", href: "/dashboard/quizzes" },
     { label: "Questions", icon: "qr_code_2", href: "/dashboard/questions" },
-    { label: "Categories", icon: "category", href: "/dashboard/categories" },
+    { label: "Subjects", icon: "category", href: "/dashboard/subjects" },
     { label: "Users", icon: "group", href: "/dashboard/users" },
     { label: "Leaderboard", icon: "leaderboard", href: "/dashboard/leaderboard" },
     { label: "Results", icon: "analytics", href: "/dashboard/results" },
