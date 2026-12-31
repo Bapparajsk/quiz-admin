@@ -4,56 +4,61 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@clerk/nextjs";
 import { Card } from "@heroui/react";
 import Link from "next/link";
-import { QuizItem, type Quiz } from "./quizItem";
+import { QuizItem } from "./quizItem";
+
+import { useState } from "react";
+import { getSubjects } from "@/lib/fetchers";
+import { quizApi, type QuizFilters } from "@/lib/fetchers";
 
 export type QuizListProps = {
     showHeader?: boolean;
 }
 
-async function getMyQuizzes(getToken: () => Promise<string | null>): Promise<Quiz[]> {
-    const token = await getToken();
-
-    const response = await fetch("/api/v1/quizzes/mine", {
-        headers: {
-            Accept: "application/json",
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-    });
-
-    if (!response.ok) {
-        const payload = await response.json().catch(() => null);
-        throw new Error(payload?.error ?? "Unable to load quizzes");
-    }
-
-    const payload = await response.json();
-
-    const records: Quiz[] = Array.isArray(payload)
-        ? payload
-        : Array.isArray(payload?.data)
-            ? payload.data
-            : Array.isArray(payload?.items)
-                ? payload.items
-                : Array.isArray(payload?.content)
-                    ? payload.content
-                    : [];
-
-    return records;
-}
-
 export const QuizList = ({ showHeader = true }: QuizListProps) => {
-    const { getToken, isLoaded, isSignedIn } = useAuth();
-    const { data: quizzes = [], isLoading, error } = useQuery({
-        queryKey: ["quizzes", "mine"],
-        queryFn: () => getMyQuizzes(getToken),
+    const { getToken, userId, isLoaded, isSignedIn } = useAuth();
+    const [page, setPage] = useState(1);
+    const [filters, setFilters] = useState<QuizFilters>({});
+    const subjects = useQuery({ queryKey: ["subjects"], queryFn: getSubjects, enabled: !showHeader && !!isSignedIn });
+    const limit = showHeader ? 5 : 20;
+    const { data, isLoading, error } = useQuery({
+        queryKey: ["quizzes", userId, page, limit, filters],
+        queryFn: ({ signal }) => quizApi(getToken).getQuizzes({ page, limit, ...filters }, signal),
         enabled: isLoaded && isSignedIn,
     });
 
+    const quizzes = data?.data ?? [];
     const headerClasses = "px-6 py-3 font-label-mono text-label-mono font-normal text-on-surface-variant";
 
-    console.log(quizzes)
 
     return (
         <section className="w-full col-span-12 flex flex-col gap-lg lg:col-span-9">
+            {!showHeader && <form className="flex flex-wrap gap-4 rounded-xl bg-surface p-4 [&_select]:bg-surface" onSubmit={event => {
+                event.preventDefault();
+                const form = new FormData(event.currentTarget);
+                const status = form.get("status");
+                setPage(1);
+                setFilters({
+                    search: String(form.get("search")).trim() || undefined,
+                    category: String(form.get("subject")) || undefined,
+                    difficulty: (form.get("difficulty") || undefined) as QuizFilters["difficulty"],
+                    published: status ? status === "published" : undefined,
+                });
+            }}>
+                <input className="grow" type="search" name="search" placeholder="Search quizzes" aria-label="Search quizzes" maxLength={100} />
+                <select name="subject" aria-label="Subject">
+                    <option value="">All subjects</option>
+                    {subjects.data?.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
+                </select>
+                <select name="difficulty" aria-label="Difficulty">
+                    <option value="">All difficulties</option>
+                    <option value="EASY">Easy</option><option value="MEDIUM">Medium</option><option value="HARD">Hard</option>
+                </select>
+                <select name="status" aria-label="Status">
+                    <option value="">All statuses</option>
+                    <option value="published">Published</option><option value="draft">Draft</option>
+                </select>
+                <button className="text-primary">Apply filters</button>
+            </form>}
             <Card className="overflow-hidden border border-[#1E293B] bg-surface shadow-none">
                 {showHeader && (
                     <Card.Header className="flex flex-row items-center justify-between border-b border-[#1E293B] p-4">
@@ -68,9 +73,7 @@ export const QuizList = ({ showHeader = true }: QuizListProps) => {
                             <thead className="border-b border-[#1E293B] bg-[#12141A]">
                                 <tr>
                                     <th className={headerClasses}>Quiz Title</th>
-                                    <th className={headerClasses}>Chapter</th>
-                                    <th className={headerClasses + " text-right"}>Questions</th>
-                                    <th className={headerClasses + " text-right"}>Attempts</th>
+                                    <th className={headerClasses}>Category</th>
                                     <th className={headerClasses}>Difficulty</th>
                                     <th className={headerClasses}>Status</th>
                                     <th className={headerClasses + " text-right"}>Actions</th>
@@ -79,30 +82,37 @@ export const QuizList = ({ showHeader = true }: QuizListProps) => {
                             <tbody className="divide-y divide-[#1E293B] font-body-md text-body-md text-on-surface">
                                 {isLoading || !isLoaded ? (
                                     <tr>
-                                        <td colSpan={7} className="px-6 py-8 text-center text-on-surface-variant">
+                                        <td colSpan={5} className="px-6 py-8 text-center text-on-surface-variant">
                                             Loading quizzes...
                                         </td>
                                     </tr>
                                 ) : error ? (
                                     <tr>
-                                        <td colSpan={7} className="px-6 py-8 text-center text-error">
+                                        <td colSpan={5} className="px-6 py-8 text-center text-error">
                                             {error.message}
                                         </td>
                                     </tr>
                                 ) : quizzes.length === 0 ? (
                                     <tr>
-                                        <td colSpan={7} className="px-6 py-8 text-center text-on-surface-variant">
+                                        <td colSpan={5} className="px-6 py-8 text-center text-on-surface-variant">
                                             No quizzes found
                                         </td>
                                     </tr>
                                 ) : (
-                                    quizzes.map((quiz, index) => (
-                                        <QuizItem key={`${quiz.title}-${index}`} quiz={quiz} />
+                                    quizzes.map((quiz) => (
+                                        <QuizItem key={quiz.id} quiz={quiz} />
                                     ))
                                 )}
                             </tbody>
                         </table>
                     </div>
+                    {!showHeader && data && data.pagination.totalPages > 1 && (
+                        <nav aria-label="Quiz pages" className="flex justify-end gap-4 p-4">
+                            <button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+                            <span>Page {page} of {data.pagination.totalPages}</span>
+                            <button disabled={page >= data.pagination.totalPages} onClick={() => setPage(page + 1)}>Next</button>
+                        </nav>
+                    )}
                 </Card.Content>
             </Card>
         </section>
